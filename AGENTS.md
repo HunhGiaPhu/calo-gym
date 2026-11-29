@@ -59,5 +59,5 @@ Mỗi agent làm trong worktree riêng (`scripts/new-agent-worktree.ps1`), nhán
 - Graph tự cập nhật nhờ `graphify hook install` (post-commit/merge trên `main`, chỉ phần code). Đổi tài liệu thì chạy `/graphify --update`.
 - Chưa thử trên iPhone thật: Khôi phục từ Drive, chụp nhãn, nhắn chữ, đăng nhập Google, và số đường/ml Gemini thật trả. Mới thử bằng Gemini/Google giả.
 - Key Gemini dán vào chat 20/11 chưa đổi (người dùng quyết định bỏ qua; không lên GitHub, đã quét sạch).
-- Nhánh `agent/agy` (`../app-agy`) cũ hơn `main`: làm tiếp thì `git merge --ff-only main` trong đó.
+- 2 worktree `app-codex`, `app-agy` đã ngang `main` (30/11). Stash `app-agy-drive-trung-main-20261130` là bản `drive.js` trùng `main`, giữ để phòng, xoá được.
 - Ý tưởng chưa làm: Siri/Phím tắt ghi món, chụp menu quán, dự đoán ngày đạt cân mục tiêu, AI coach, AI tạo giáo án, ghi vòng eo, xuất CSV, đánh dấu sẵn đồ uống trong `foods.json`.
