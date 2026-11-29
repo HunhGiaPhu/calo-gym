@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, setSetting, useSetting } from '../db'
-import { today, parsePlan, planToText, nextKg } from '../calc'
+import { today, addDays, weekStart, weekDays, scheduleFor, parsePlan, planToText, nextKg } from '../calc'
 
 const DAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
 
@@ -82,7 +82,10 @@ function WorkoutForm({ initial, onDone }) {
 export default function Gym({ startRest }) {
   const date = today()
   const workouts = useLiveQuery(() => db.workouts.toArray()) ?? []
-  const schedule = useSetting('schedule', {})
+  const weeks = useSetting('weekSchedules', null)
+  const legacy = useSetting('schedule', {})
+  const wk = weekStart(date)
+  const schedule = weeks?.[wk] ?? {}
   const restSec = useSetting('restSec', 120)
   // Bài bỏ qua chỉ tính cho hôm nay: sang ngày khác tự hiện lại.
   const skipRow = useSetting('skip', null)
@@ -90,6 +93,12 @@ export default function Gym({ startRest }) {
   const setSkipped = (names) => setSetting('skip', { date, names })
   const [openId, setOpenId] = useState(null)
   const [editing, setEditing] = useState(null)
+  const [hist, setHist] = useState(() => addDays(weekStart(today()), -7))
+  const days = weekDays(hist)
+  const historySessions = useLiveQuery(
+    () => db.sessions.where('date').between(days[0], days[6], true, true).toArray(),
+    [hist],
+  ) ?? []
   // Bài đã ghi hôm nay, để đánh dấu ✓ buổi đã tập.
   const doneToday = useLiveQuery(async () => new Set((await db.sessions.where('date').equals(date).toArray()).map((s) => s.exercise)), [date]) ?? new Set()
 
@@ -104,6 +113,21 @@ export default function Gym({ startRest }) {
 
   const w = workouts.find((x) => x.id === openId)
   const todayId = schedule[new Date().getDay()]
+  const history = days.map((ds) => {
+    const weekday = new Date(`${ds}T00:00`).getDay()
+    const scheduledId = scheduleFor(weeks ?? {}, ds, legacy)[weekday]
+    const daySessions = historySessions.filter((s) => s.date === ds)
+    return {
+      ds,
+      label: `${DAYS[weekday]} ${+ds.slice(8)}/${+ds.slice(5, 7)}`,
+      workout: workouts.find((x) => x.id === scheduledId)?.name ?? 'Nghỉ',
+      exercises: daySessions.map((s) => s.exercise).join(' · '),
+      did: daySessions.length > 0,
+      scheduled: Boolean(scheduledId),
+    }
+  })
+  const scheduledDays = history.filter((d) => d.scheduled)
+  const completedScheduledDays = scheduledDays.filter((d) => d.did).length
 
   if (!w) {
     return (
@@ -130,16 +154,39 @@ export default function Gym({ startRest }) {
         </section>
 
         <section>
-          <h2>Lịch theo thứ</h2>
+          <h2>Lịch tuần này <small>(từ T2 {+wk.slice(8)}/{+wk.slice(5, 7)}, tuần sau tự về Nghỉ)</small></h2>
           {DAYS.map((d, i) => (
             <div key={i} className="row">
               <span>{d}</span>
-              <select value={schedule[i] ?? ''} onChange={(e) => setSetting('schedule', { ...schedule, [i]: e.target.value ? +e.target.value : null })}>
+              <select value={schedule[i] ?? ''} disabled={weeks === null} onChange={(e) => setSetting('weekSchedules', { ...(weeks ?? {}), [wk]: { ...schedule, [i]: e.target.value ? +e.target.value : null } })}>
                 <option value="">Nghỉ</option>
                 {workouts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             </div>
           ))}
+        </section>
+
+        <section>
+          <h2>Lịch sử tuần</h2>
+          <div className="daynav">
+            <button className="ghost" onClick={() => setHist(addDays(hist, -7))} aria-label="Tuần trước">‹</button>
+            <strong style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
+              T2 {+hist.slice(8)}/{+hist.slice(5, 7)} – CN {+days[6].slice(8)}/{+days[6].slice(5, 7)}
+            </strong>
+            <button className="ghost" onClick={() => setHist(addDays(hist, 7))} disabled={hist >= weekStart(today())} aria-label="Tuần sau">›</button>
+          </div>
+          {history.map((d) => (
+            <div key={d.ds} className="row item">
+              <span>
+                <strong>{d.label} · {d.workout}</strong>
+                {d.exercises && <small className="muted" style={{ display: 'block' }}>{d.exercises}</small>}
+              </span>
+              <span className={!d.did && d.scheduled && d.ds < date ? 'muted' : undefined} style={d.did ? { color: 'var(--accent)' } : undefined}>
+                {d.did ? '✓ Đã tập' : d.scheduled && d.ds < date ? 'Bỏ lỡ' : ''}
+              </span>
+            </div>
+          ))}
+          <p className="muted">Đã tập {completedScheduledDays}/{scheduledDays.length} buổi theo lịch</p>
         </section>
       </>
     )

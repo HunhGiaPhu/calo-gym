@@ -60,6 +60,41 @@ async function findBackup() {
 // Ghi đè 1 file cố định. Drive tự giữ lịch sử phiên bản cũ ~30 ngày.
 export async function uploadBackup(json) {
   const id = (await findBackup())?.id
+  const size = new Blob([json]).size
+  // Media và multipart của Drive chỉ phù hợp với file tối đa 5 MB.
+  if (size >= 4 * 1024 * 1024) {
+    const metadata = { name: NAME, mimeType: 'application/json' }
+    const url = id
+      ? `https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=resumable`
+      : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable'
+    const init = await fetch(url, {
+      method: id ? 'PATCH' : 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': 'application/json',
+        'X-Upload-Content-Length': `${size}`,
+      },
+      ...(id ? {} : { body: JSON.stringify(metadata) }),
+    })
+    const sessionUrl = init.headers.get('Location')
+    if (!init.ok || !sessionUrl) {
+      if (init.status === 401) token = null
+      throw new Error('Không mở được phiên tải lên Drive (' + init.status + ')')
+    }
+
+    const upload = await fetch(sessionUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: json,
+    })
+    if (!upload.ok) {
+      if (upload.status === 401) token = null
+      throw new Error(`Drive lỗi ${upload.status}`)
+    }
+    return upload.json()
+  }
+
   if (id) {
     return api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: json,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, useSetting, setSetting, addLog, logWeight, deleteLog } from '../db'
-import { today, addDays, sumLogs, targets, proteinPicks, qtyLabel, SUGAR_LIMIT, dayAdjust, stepsKcal, stepBonus } from '../calc'
+import { today, addDays, sumLogs, targets, proteinPicks, qtyLabel, SUGAR_LIMIT, dayAdjust, scheduleFor, stepsKcal, stepBonus } from '../calc'
 import { loadGis, backupToDrive } from '../drive'
 import Thumb from '../Thumb'
 
@@ -32,7 +32,9 @@ export default function Today({ go, day, setDay }) {
   const d = day
   const now = today()
   const wd = new Date(`${d}T00:00`).getDay()
-  const schedule = useSetting('schedule', {})
+  const weeks = useSetting('weekSchedules', {})
+  const legacy = useSetting('schedule', {})
+  const schedule = scheduleFor(weeks, d, legacy)
   const steps = useSetting('steps', {})
   const n = steps[d] ?? 0
   const dm = `${+d.slice(8)}/${+d.slice(5, 7)}`

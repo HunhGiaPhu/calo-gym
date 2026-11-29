@@ -2,7 +2,7 @@ import Dexie from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
 import seedFoods from './data/foods.json'
 import renameFoods from './data/foods_rename.json'
-import { normalizeBackup, nutrients, today } from './calc'
+import { normalizeBackup, nutrients, today, weekStart } from './calc'
 
 export const db = new Dexie('calo-gym')
 db.version(1).stores({
@@ -30,6 +30,12 @@ db.version(3).stores({}).upgrade((tx) =>
   tx.table('foods').toCollection().modify((f) => { if (renameFoods[f.name]) f.name = renameFoods[f.name] }))
 // v4 thêm bảng ảnh món; chỉ thêm bảng, không cần upgrade.
 db.version(4).stores({ photos: '++id, date' })
+// v5 chuyển lịch cũ thành lịch tuần hiện tại, chạy 1 lần (giữ key 'schedule' cũ).
+db.version(5).stores({}).upgrade(async (tx) => {
+  const s = tx.table('settings')
+  const old = await s.get('schedule')
+  if (old && !(await s.get('weekSchedules'))) await s.put({ key: 'weekSchedules', value: { [weekStart(today())]: old.value } })
+})
 db.on('populate', async (tx) => {
   await tx.table('foods').bulkAdd(seedFoods)
   await addSplit(tx)

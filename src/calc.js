@@ -7,6 +7,16 @@ export const today = () => toDate()
 
 const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
 export const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return toDate(d) }
+// Thứ Hai của tuần chứa ngày đó (Chủ nhật thuộc tuần bắt đầu từ thứ Hai trước).
+export const weekStart = (dateStr) => addDays(dateStr, -((parse(dateStr).getDay() + 6) % 7))
+export const weekDays = (monday) => Array.from({ length: 7 }, (_, i) => addDays(monday, i))
+// Tuần trước lịch tuần đầu tiên dùng lịch cũ; tuần chưa xếp từ đó trở đi là nghỉ.
+export function scheduleFor(weeks, dateStr, legacy = {}, now = today()) {
+  const wk = weekStart(dateStr)
+  const first = Object.keys(weeks ?? {}).sort()[0] ?? weekStart(now)
+  if (wk < first) return legacy ?? {}
+  return weeks?.[wk] ?? {}
+}
 
 const mean = (a) => a.reduce((s, w) => s + w.kg, 0) / a.length
 
@@ -130,14 +140,14 @@ export function parsePlan(text) {
 export const planToText = (items) => items.map((e) => `${e.name} ${e.sets}x${e.reps}`).join('\n')
 
 // Streak = số ngày có lịch tập liên tiếp đã tập. Ngày nghỉ (không có lịch) bỏ qua.
-// Hôm nay chưa tập thì chưa tính là đứt chuỗi.
-export function streak(doneDates, schedule, now = new Date()) {
+// Hôm nay chưa tập thì chưa tính là đứt chuỗi. schedFor(ngày) trả lịch của tuần chứa ngày đó.
+export function streak(doneDates, schedFor, now = new Date()) {
   const d = new Date(now)
   let n = 0
   if (!doneDates.has(toDate(d))) d.setDate(d.getDate() - 1)
   for (let i = 0; i < 400; i++, d.setDate(d.getDate() - 1)) {
     const done = doneDates.has(toDate(d))
-    if (schedule[d.getDay()]) {
+    if (schedFor(toDate(d))[d.getDay()]) {
       if (!done) break
       n++
     } else if (done) n++
@@ -182,7 +192,7 @@ export function proteinPicks(foods, need, n = 3) {
 }
 
 // File backup là dữ liệu từ ngoài: kiểm trước khi xoá dữ liệu cũ. Backup cũ (trước khi có ảnh) không có bảng photos → coi là rỗng.
-export function normalizeBackup(data, tables) {
+export function normalizeBackup(data, tables, now = today()) {
   const invalid = () => { throw new Error('File không phải backup của app này') }
   if (data?.app !== 'calo-gym') invalid()
   for (const table of tables) {
@@ -193,5 +203,10 @@ export function normalizeBackup(data, tables) {
     Number.isInteger(photo?.id) && photo.id > 0 &&
     typeof photo.date === 'string' &&
     typeof photo.src === 'string' && photo.src.startsWith('data:image/'))
-  return { ...data, photos }
+  // Backup trước lịch theo tuần: chép lịch cũ thành lịch tuần hiện tại như migration v5, để mốc chia tuần không trôi.
+  const old = data.settings.find((s) => s?.key === 'schedule')
+  const settings = old && !data.settings.some((s) => s?.key === 'weekSchedules')
+    ? [...data.settings, { key: 'weekSchedules', value: { [weekStart(now)]: old.value } }]
+    : data.settings
+  return { ...data, settings, photos }
 }

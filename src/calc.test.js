@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { nutrients, sumLogs, targets, parsePlan, streak, addDays, rolling7, weightAdvice, nextKg, qtyLabel, dayAdjust, frequentFoods, stepsKcal, stepBonus, normalizeBackup } from './calc'
+import { nutrients, sumLogs, targets, parsePlan, streak, weekStart, weekDays, scheduleFor, addDays, rolling7, weightAdvice, nextKg, qtyLabel, dayAdjust, frequentFoods, stepsKcal, stepBonus, normalizeBackup } from './calc'
 
 const backupTables = ['foods', 'combos', 'logs', 'workouts', 'sessions', 'weights', 'settings', 'photos']
 const oldBackup = () => ({ app: 'calo-gym', version: 1, foods: [], combos: [], logs: [], workouts: [], sessions: [], weights: [], settings: [] })
@@ -7,6 +7,16 @@ const oldBackup = () => ({ app: 'calo-gym', version: 1, foods: [], combos: [], l
 test('normalizeBackup nhận backup cũ chưa có photos và giữ các bảng cũ', () => {
   const data = oldBackup()
   expect(normalizeBackup(data, backupTables)).toEqual({ ...data, photos: [] })
+})
+
+test('normalizeBackup chép lịch cũ thành lịch tuần hiện tại, không ghi đè weekSchedules có sẵn', () => {
+  const sched = { 1: 8, 3: 9 }
+  const data = { ...oldBackup(), settings: [{ key: 'schedule', value: sched }] }
+  const out = normalizeBackup(data, backupTables, '2026-12-02')
+  expect(out.settings).toContainEqual({ key: 'weekSchedules', value: { '2026-11-30': sched } })
+  expect(data.settings).toHaveLength(1) // không sửa object gốc
+  const has = { ...oldBackup(), settings: [{ key: 'schedule', value: sched }, { key: 'weekSchedules', value: { '2026-11-23': {} } }] }
+  expect(normalizeBackup(has, backupTables).settings).toEqual(has.settings)
 })
 
 test('normalizeBackup từ chối thiếu bảng bắt buộc, sai app hoặc photos sai kiểu', () => {
@@ -116,9 +126,45 @@ test('streak bỏ qua ngày nghỉ, hôm nay chưa tập không đứt chuỗi',
   // 2026-11-19 là thứ 5. Lịch: T2, T3, T4, T5. Đã tập T2 T3 T4, hôm nay chưa.
   const sched = { 1: 1, 2: 1, 3: 1, 4: 1 }
   const done = new Set(['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-13'])
-  expect(streak(done, sched, new Date(2026, 10, 19))).toBe(4) // T5 tuần trước cũng tính, T6-CN nghỉ
+  expect(streak(done, () => sched, new Date(2026, 10, 19))).toBe(4) // T5 tuần trước cũng tính, T6-CN nghỉ
   done.delete('2026-11-17')
-  expect(streak(done, sched, new Date(2026, 10, 19))).toBe(1)
+  expect(streak(done, () => sched, new Date(2026, 10, 19))).toBe(1)
+})
+
+test('weekStart trả thứ Hai cùng tuần', () => {
+  expect(weekStart('2026-11-16')).toBe('2026-11-16') // thứ Hai
+  expect(weekStart('2026-11-22')).toBe('2026-11-16') // Chủ nhật
+  expect(weekStart('2026-11-18')).toBe('2026-11-16') // thứ Tư
+  expect(weekStart('2026-01-01')).toBe('2025-12-29') // thứ Năm, qua ranh năm
+  expect(weekStart('2026-12-01')).toBe('2026-11-30') // qua ranh tháng
+})
+
+test('weekDays trả 7 ngày từ thứ Hai đến Chủ nhật', () => {
+  expect(weekDays('2026-11-30')).toEqual([
+    '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06',
+  ])
+})
+
+test('scheduleFor dùng lịch cũ trước tuần đầu, lịch tuần sau đó', () => {
+  const legacy = { 1: 8, 3: 9, 5: 10 }
+  const weeks = { '2026-11-30': { 1: 3 } }
+  expect(scheduleFor(weeks, '2026-11-27', legacy, '2026-11-30')).toEqual(legacy)
+  expect(scheduleFor(weeks, '2026-12-01', legacy, '2026-11-30')).toEqual({ 1: 3 })
+  expect(scheduleFor(weeks, '2026-12-07', legacy, '2026-11-30')).toEqual({})
+})
+
+test('scheduleFor với weeks rỗng dùng lịch cũ trước tuần hiện tại', () => {
+  const legacy = { 1: 8 }
+  expect(scheduleFor({}, '2026-11-27', legacy, '2026-11-30')).toEqual(legacy)
+  expect(scheduleFor({}, '2026-11-30', legacy, '2026-11-30')).toEqual({})
+})
+
+test('streak dùng lịch cũ cho tuần trước lịch tuần đầu', () => {
+  const legacy = { 1: 8, 3: 9, 5: 10 }
+  const weeks = { '2026-11-30': { 1: 3 } }
+  const sf = (ds) => scheduleFor(weeks, ds, legacy, '2026-11-30')
+  const done = new Set(['2026-11-30', '2026-11-25', '2026-11-23', '2026-11-20'])
+  expect(streak(done, sf, new Date(2026, 10, 30))).toBe(1) // Bỏ T6 27/11 làm đứt chuỗi
 })
 
 test('weekStats chỉ tính ngày có ghi, đếm ngày đủ protein / vượt kcal', async () => {

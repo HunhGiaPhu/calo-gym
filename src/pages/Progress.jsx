@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ReferenceLine, ResponsiveContainer } from 'recharts'
 import { db, setSetting, useSetting, exportAll, importAll, logWeight } from '../db'
-import { today, toDate, targets, streak, ACTIVITY, rolling7, weightAdvice, weekStats, liftSeries } from '../calc'
+import { today, toDate, targets, streak, scheduleFor, ACTIVITY, rolling7, weightAdvice, weekStats, liftSeries } from '../calc'
 import { getKey, setKey, getModel, setModel, DEFAULT_MODEL } from '../gemini'
 import { loadGis, backupToDrive, restoreFromDrive } from '../drive'
 
@@ -51,7 +51,8 @@ function ProfileForm({ profile }) {
 
 export default function Progress() {
   const profile = useSetting('profile', null)
-  const schedule = useSetting('schedule', {})
+  const weeks = useSetting('weekSchedules', {})
+  const legacy = useSetting('schedule', {})
   const weights = useLiveQuery(() => db.weights.orderBy('date').toArray()) ?? []
   const advice = weightAdvice(weights)
   const applyAdvice = () => setSetting('profile', { ...profile, deficit: Math.min(1000, Math.max(0, profile.deficit + advice.adjust)) })
@@ -138,7 +139,7 @@ Khôi phục sẽ THAY TOÀN BỘ dữ liệu trong máy bằng bản này; món
       <h1>Tiến độ</h1>
       <section>
         <h2>Streak</h2>
-        <p className="big">{streak(sessionDates, schedule)} <small>buổi liên tiếp</small></p>
+        <p className="big">{streak(sessionDates, (ds) => scheduleFor(weeks, ds, legacy))} <small>buổi liên tiếp</small></p>
         <p className="muted">Tính các ngày có lịch tập liên tiếp đã tập. Ngày nghỉ không làm đứt chuỗi.</p>
       </section>
 
