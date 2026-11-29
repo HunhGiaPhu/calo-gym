@@ -48,8 +48,14 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); min-height: 100dvh; }
-main { max-width: 560px; margin: 0 auto; padding: calc(var(--sp-4) + env(safe-area-inset-top)) var(--sp-4) calc(88px + env(safe-area-inset-bottom)); }
+/* Khung app cố định như app iPhone: cả trang không cuộn, chỉ <main> cuộn, thanh tab là ô cuối của khung (không position: fixed).
+   iOS hay làm thanh fixed bottom trôi lên giữa khi cuộn/nảy cả trang (cả khi không có backdrop-filter). */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { margin: 0; background: var(--bg); }
+#root { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; width: 100%; }
+main > * { max-width: 560px; margin-left: auto; margin-right: auto; }
+main { padding: calc(var(--sp-4) + env(safe-area-inset-top)) var(--sp-4) var(--sp-6); }
 
 h1 { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -.02em; margin: var(--sp-2) 0 var(--sp-4); }
 h2 { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 var(--sp-3); }
@@ -205,7 +211,7 @@ table.macros { width: 100%; table-layout: fixed; border-collapse: collapse; font
 
 /* Thanh tab dưới: dính sát mép, nền liền như app iPhone thường (không nổi, không che nội dung) */
 nav {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  position: relative; flex: none; z-index: 30;
   display: flex; justify-content: center; padding: var(--sp-1) var(--sp-2) env(safe-area-inset-bottom);
   background: var(--bg); border-top: 1px solid var(--line);
 }
