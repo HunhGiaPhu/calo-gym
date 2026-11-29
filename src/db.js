@@ -2,7 +2,7 @@ import Dexie from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
 import seedFoods from './data/foods.json'
 import renameFoods from './data/foods_rename.json'
-import { nutrients, today } from './calc'
+import { normalizeBackup, nutrients, today } from './calc'
 
 export const db = new Dexie('calo-gym')
 db.version(1).stores({
@@ -28,6 +28,8 @@ db.version(2).stores({}).upgrade(addSplit)
 // Chỉ đổi đúng các món gốc; món người dùng tự thêm và nhật ký cũ giữ nguyên.
 db.version(3).stores({}).upgrade((tx) =>
   tx.table('foods').toCollection().modify((f) => { if (renameFoods[f.name]) f.name = renameFoods[f.name] }))
+// v4 thêm bảng ảnh món; chỉ thêm bảng, không cần upgrade.
+db.version(4).stores({ photos: '++id, date' })
 db.on('populate', async (tx) => {
   await tx.table('foods').bulkAdd(seedFoods)
   await addSplit(tx)
@@ -36,12 +38,25 @@ db.on('populate', async (tx) => {
 // Xin trình duyệt đừng tự xoá dữ liệu khi máy đầy bộ nhớ.
 navigator.storage?.persist?.()
 
-export const TABLES = ['foods', 'combos', 'logs', 'workouts', 'sessions', 'weights', 'settings']
+export const TABLES = ['foods', 'combos', 'logs', 'workouts', 'sessions', 'weights', 'settings', 'photos']
 
 export const setSetting = (key, value) => db.settings.put({ key, value })
 
-export const addLog = (date, meal, food, qty) =>
-  db.logs.add({ date, meal, foodId: food.id, name: food.name, unit: food.unit, ...(food.liq && { liq: true }), qty, ...nutrients(food, qty) })
+export const addLog = (date, meal, food, qty, extra = {}) =>
+  db.logs.add({ date, meal, foodId: food.id, name: food.name, unit: food.unit, ...(food.liq && { liq: true }), qty, ...nutrients(food, qty), ...extra })
+
+export const savePhoto = (date, src) => db.photos.add({ date, src })
+
+export async function deleteLog(id) {
+  await db.transaction('rw', db.logs, db.photos, async () => {
+    const log = await db.logs.get(id)
+    if (!log) return
+    await db.logs.delete(id)
+    if (log.photoId && (await db.logs.filter((l) => l.photoId === log.photoId).count()) === 0) {
+      await db.photos.delete(log.photoId)
+    }
+  })
+}
 
 // Ghi cân cho một ngày; cân của hôm nay thì cập nhật luôn hồ sơ để mục tiêu kcal đi theo cân mới.
 export async function logWeight(kg, date = today()) {
@@ -63,13 +78,11 @@ export async function exportAll() {
 
 export async function importAll(data) {
   // File backup là dữ liệu từ ngoài: kiểm tra trước khi xoá dữ liệu hiện tại.
-  if (data?.app !== 'calo-gym' || !TABLES.every((t) => Array.isArray(data[t]))) {
-    throw new Error('File không phải backup của app này')
-  }
+  const clean = normalizeBackup(data, TABLES)
   await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
     for (const t of TABLES) {
       await db.table(t).clear()
-      await db.table(t).bulkAdd(data[t])
+      await db.table(t).bulkAdd(clean[t])
     }
   })
 }

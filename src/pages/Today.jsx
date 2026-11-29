@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, useSetting, setSetting, addLog, logWeight } from '../db'
+import { db, useSetting, setSetting, addLog, logWeight, deleteLog } from '../db'
 import { today, addDays, sumLogs, targets, proteinPicks, qtyLabel, SUGAR_LIMIT, dayAdjust, stepsKcal, stepBonus } from '../calc'
 import { loadGis, backupToDrive } from '../drive'
+import Thumb from '../Thumb'
 
 // Vòng tiến độ SVG: đầy dần theo value/target, đỏ khi vượt.
 function Ring({ value, target, size, stroke, label, children }) {
@@ -156,8 +157,9 @@ export default function Today({ go, day, setDay }) {
         {logs.length === 0 && <p className="empty-state"><span aria-hidden="true">🍽</span>Chưa ghi món nào</p>}
         {logs.map((l) => (
           <div key={l.id} className="row item">
+            {l.photoId && <Thumb id={l.photoId} />}
             <span>{l.meal} · {l.name} {l.qty}{qtyLabel(l)}<Macros l={l} /></span>
-            <span>{Math.round(l.kcal)} kcal <button className="x" onClick={() => db.logs.delete(l.id)}>✕</button></span>
+            <span>{Math.round(l.kcal)} kcal <button className="x" onClick={() => deleteLog(l.id)}>✕</button></span>
           </div>
         ))}
         <button onClick={() => go('eat')}>+ Ghi món</button>

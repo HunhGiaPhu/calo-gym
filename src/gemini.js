@@ -70,12 +70,17 @@ async function decode(file) {
   }
 }
 
-async function toJpegBase64(file, max = 1024) {
+// Ảnh nén thành data URL JPEG. 640px ~60KB để lưu lại; Gemini dùng 1024px.
+export async function photoDataUrl(file, max = 640, quality = 0.7) {
   const bmp = await decode(file)
   const s = Math.min(1, max / Math.max(bmp.width, bmp.height))
   const cv = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * s), height: Math.round(bmp.height * s) })
   cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height)
-  return cv.toDataURL('image/jpeg', 0.8).split(',')[1]
+  return cv.toDataURL('image/jpeg', quality)
+}
+
+async function toJpegBase64(file, max = 1024) {
+  return (await photoDataUrl(file, max, 0.8)).split(',')[1]
 }
 
 // Ảnh nhãn dinh dưỡng trên bao bì: đọc đúng số in trên nhãn thay vì ước lượng.

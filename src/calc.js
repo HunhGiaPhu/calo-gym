@@ -180,3 +180,18 @@ export function proteinPicks(foods, need, n = 3) {
       return { ...f, grams, pAdd: Math.round((f.p * grams) / 100), kcalAdd: Math.round((f.kcal * grams) / 100) }
     })
 }
+
+// File backup là dữ liệu từ ngoài: kiểm trước khi xoá dữ liệu cũ. Backup cũ (trước khi có ảnh) không có bảng photos → coi là rỗng.
+export function normalizeBackup(data, tables) {
+  const invalid = () => { throw new Error('File không phải backup của app này') }
+  if (data?.app !== 'calo-gym') invalid()
+  for (const table of tables) {
+    if (table !== 'photos' && !Array.isArray(data[table])) invalid()
+  }
+  if (data.photos !== undefined && !Array.isArray(data.photos)) invalid()
+  const photos = (data.photos ?? []).filter((photo) =>
+    Number.isInteger(photo?.id) && photo.id > 0 &&
+    typeof photo.date === 'string' &&
+    typeof photo.src === 'string' && photo.src.startsWith('data:image/'))
+  return { ...data, photos }
+}

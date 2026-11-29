@@ -1,5 +1,35 @@
 import { expect, test } from 'vitest'
-import { nutrients, sumLogs, targets, parsePlan, streak, addDays, rolling7, weightAdvice, nextKg, qtyLabel, dayAdjust, frequentFoods, stepsKcal, stepBonus } from './calc'
+import { nutrients, sumLogs, targets, parsePlan, streak, addDays, rolling7, weightAdvice, nextKg, qtyLabel, dayAdjust, frequentFoods, stepsKcal, stepBonus, normalizeBackup } from './calc'
+
+const backupTables = ['foods', 'combos', 'logs', 'workouts', 'sessions', 'weights', 'settings', 'photos']
+const oldBackup = () => ({ app: 'calo-gym', version: 1, foods: [], combos: [], logs: [], workouts: [], sessions: [], weights: [], settings: [] })
+
+test('normalizeBackup nhận backup cũ chưa có photos và giữ các bảng cũ', () => {
+  const data = oldBackup()
+  expect(normalizeBackup(data, backupTables)).toEqual({ ...data, photos: [] })
+})
+
+test('normalizeBackup từ chối thiếu bảng bắt buộc, sai app hoặc photos sai kiểu', () => {
+  const missingLogs = oldBackup()
+  delete missingLogs.logs
+  expect(() => normalizeBackup(missingLogs, backupTables)).toThrow('File không phải backup của app này')
+  expect(() => normalizeBackup({ ...oldBackup(), app: 'khac' }, backupTables)).toThrow('File không phải backup của app này')
+  expect(() => normalizeBackup({ ...oldBackup(), photos: {} }, backupTables)).toThrow('File không phải backup của app này')
+})
+
+test('normalizeBackup lọc ảnh hỏng và không sửa object đầu vào', () => {
+  const data = {
+    ...oldBackup(),
+    photos: [
+      { id: 1, date: '2026-11-30', src: 'data:image/jpeg;base64,abc' },
+      { id: 2, date: '2026-11-30', src: 'https://example.com/image.jpg' },
+      { date: '2026-11-30', src: 'data:image/jpeg;base64,missing-id' },
+    ],
+  }
+  const originalPhotos = [...data.photos]
+  expect(normalizeBackup(data, backupTables).photos).toEqual([data.photos[0]])
+  expect(data.photos).toEqual(originalPhotos)
+})
 
 test('addDays qua tháng', () => {
   expect(addDays('2026-11-30', 1)).toBe('2026-12-01')

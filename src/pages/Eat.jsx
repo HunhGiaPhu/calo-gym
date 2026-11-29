@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, addLog } from '../db'
+import { db, addLog, savePhoto, deleteLog } from '../db'
 import { nutrients, addDays, sumLogs, qtyLabel, frequentFoods } from '../calc'
-import { recognize } from '../gemini'
+import { recognize, photoDataUrl } from '../gemini'
 import Camera from '../Camera'
+import Thumb from '../Thumb'
 import { Macros } from './Today'
 
 const MEALS = ['Sáng', 'Trưa', 'Tối', 'Phụ']
@@ -66,11 +67,18 @@ function PhotoLog({ date, meal }) {
   }
   const edit = (i, patch) => setItems(items.map((it, j) => (j === i ? { ...it, ...patch } : it)))
   const saveAll = async (m) => {
-    for (const it of items.filter((x) => x.on && +x.grams > 0)) {
-      // Lưu món theo số AI đoán, rồi ghi theo gram người dùng đã sửa.
-      await addLog(date, m, await foodFor(it), +it.grams)
+    // Các món cùng lần chụp dùng chung một ảnh; nhãn bao bì và lời kể thì không lưu.
+    const picked = items.filter((x) => x.on && +x.grams > 0)
+    setItems(null) // ẩn bảng ngay: bấm bữa 2 lần nhanh không ghi trùng món/ảnh
+    let photoId
+    // Chỉ lưu ảnh khi có món được ghi, tránh ảnh mồ côi nằm trong backup.
+    if (picked.length && photo?.file instanceof File && photo.mode !== 'label') {
+      try { photoId = await savePhoto(date, await photoDataUrl(photo.file)) } catch { /* lưu ảnh lỗi thì vẫn ghi món */ }
     }
-    setItems(null)
+    for (const it of picked) {
+      // Lưu món theo số AI đoán, rồi ghi theo gram người dùng đã sửa.
+      await addLog(date, m, await foodFor(it), +it.grams, photoId ? { photoId } : {})
+    }
   }
 
   return (
@@ -226,8 +234,9 @@ export default function Eat({ day: date, setDay: setDate }) {
         {logs.length === 0 && <p className="empty-state"><span aria-hidden="true">🍽</span>Chưa ghi món nào hôm nay</p>}
         {logs.map((l) => (
           <div key={l.id} className="row item">
+            {l.photoId && <Thumb id={l.photoId} />}
             <span>{l.meal} · {l.name} {l.qty}{qtyLabel(l)}<Macros l={l} /></span>
-            <span>{Math.round(l.kcal)} kcal <button className="x" onClick={() => db.logs.delete(l.id)}>✕</button></span>
+            <span>{Math.round(l.kcal)} kcal <button className="x" onClick={() => deleteLog(l.id)}>✕</button></span>
           </div>
         ))}
         <p className="muted">Ăn lại như hôm trước:</p>
